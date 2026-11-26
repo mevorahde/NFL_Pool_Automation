@@ -7,7 +7,7 @@ from openpyxl import load_workbook
 from openpyxl.styles import PatternFill
 from dotenv import dotenv_values, load_dotenv, set_key
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timezone
 import pytz
 import sys
 import smtplib
@@ -264,6 +264,15 @@ def extract_datetime(table):
         try:
             return datetime.fromisoformat(span.get("data-value"))
         except Exception:
+            pass
+
+    # Live and completed cards can replace the kickoff span with game status.
+    # The card's Unix timestamp still identifies the scheduled kickoff.
+    kickoff_epoch = table.get("data-time")
+    if kickoff_epoch is not None:
+        try:
+            return datetime.fromtimestamp(int(kickoff_epoch), tz=timezone.utc)
+        except (ValueError, OverflowError, OSError):
             pass
 
     # Fallback to mock HTML format

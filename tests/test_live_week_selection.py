@@ -88,6 +88,37 @@ def test_expired_hof_slate_advances_to_preseason_week_one(monkeypatch):
     assert requested_urls == [BASE_URL, f"{BASE_URL}?week=2026-pre-1"]
 
 
+def test_live_thanksgiving_card_does_not_block_friday_spread(monkeypatch):
+    week_url = "/nfl?week=2026-12"
+    page = schedule_page(
+        "Week 12",
+        week_url,
+        [
+            ("Bears", "CHI", "Lions", "DET", "2026-11-26T18:00:00+00:00"),
+            ("Eagles", "PHI", "Cowboys", "DAL", "2026-11-26T21:30:00+00:00"),
+            ("Chiefs", "KC", "Bills", "BUF", "2026-11-27T01:20:00+00:00"),
+            ("Broncos", "DEN", "Steelers", "PIT", "2026-11-27T20:00:00+00:00"),
+        ],
+    )
+    live_card = page.select_one(".event-card")
+    live_card["data-time"] = "1795716000"
+    status = live_card.find("span", attrs={"data-value": True})
+    del status["data-value"]
+    status["data-field"] = "state"
+    status.string = "Q1 7:40"
+    monkeypatch.setattr(pool, "get_webpage", lambda url: page)
+    now = pd.Timestamp("2026-11-26T18:18:00Z")
+
+    games, week = pool.scrape_nfl_data(now=now)
+    remaining, day = pool.prepare_schedule_for_excel(games, now=now)
+
+    assert week == "Week 12"
+    assert day == "Thursday"
+    assert games.iloc[0]["UTC_DateTime"] == pd.Timestamp("2026-11-26T18:00:00Z")
+    assert remaining["Team1_Abbr"].tolist() == ["PHI", "KC", "DEN"]
+    assert remaining.iloc[-1][["Excel_Row", "Spread"]].tolist() == [5, "-2.5"]
+
+
 def test_current_base_slate_does_not_make_an_extra_request(monkeypatch):
     preseason_page = schedule_page(
         "Pre 1",
